@@ -1,0 +1,62 @@
+name: Build DimensiX APK and Source ZIP
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle Wrapper & Build APK
+        run: |
+          cd app_src
+          mkdir -p gradle/wrapper
+          curl -sSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o gradle.zip
+          unzip -q gradle.zip -d /opt/gradle
+          export PATH="/opt/gradle/gradle-8.7/bin:$PATH"
+          gradle wrapper --gradle-version 8.7
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Create separate APK and Source ZIP
+        run: |
+          mkdir -p release_files
+          cp app_src/app/build/outputs/apk/release/app-release.apk release_files/DimensiX.apk
+          zip -r release_files/DimensiX-source.zip LICENSE app_src -x "app_src/.gradle/*" "app_src/app/build/*"
+
+      - name: Upload separate artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DimensiX-APK
+          path: release_files/DimensiX.apk
+
+      - name: Upload source zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DimensiX-Source-ZIP
+          path: release_files/DimensiX-source.zip
+
+      - name: Publish to Release v1.0.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: DimensiX v1.0.0
+          files: |
+            release_files/DimensiX.apk
+            release_files/DimensiX-source.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

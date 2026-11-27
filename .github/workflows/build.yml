@@ -39,7 +39,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Set package com.dimensi.app and version 1.1.0
+      - name: Set package com.dimensi.app, register FilesystemPlugin and version 1.1.0
         run: |
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           VCODE=$((200 + RUN_NUM))
@@ -61,12 +61,36 @@ jobs:
             DEST_FILE="${TARGET_DIR}/MainActivity.${EXT}"
             mkdir -p "$TARGET_DIR"
             if [ "$EXT" = "kt" ]; then
-              sed -i 's/^package .*/package com.dimensi.app/' "$MAIN_FILE"
+              cat << 'KT_EOF' > "$DEST_FILE"
+package com.dimensi.app
+
+import android.os.Bundle
+import com.getcapacitor.BridgeActivity
+import com.capacitorjs.plugins.filesystem.FilesystemPlugin
+
+class MainActivity : BridgeActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    registerPlugin(FilesystemPlugin::class.java)
+    super.onCreate(savedInstanceState)
+  }
+}
+KT_EOF
             else
-              sed -i 's/^package .*/package com.dimensi.app;/' "$MAIN_FILE"
-            fi
-            if [ "$MAIN_FILE" != "$DEST_FILE" ]; then
-              cp "$MAIN_FILE" "$DEST_FILE"
+              cat << 'JAVA_EOF' > "$DEST_FILE"
+package com.dimensi.app;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+import com.capacitorjs.plugins.filesystem.FilesystemPlugin;
+
+public class MainActivity extends BridgeActivity {
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    registerPlugin(FilesystemPlugin.class);
+    super.onCreate(savedInstanceState);
+  }
+}
+JAVA_EOF
             fi
           fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -85,7 +109,7 @@ jobs:
           rm -rf release_out
           mkdir -p release_out
           cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0 with package com.dimensi.app" --repo orhom/DimensiX || \
+          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0 with FilesystemPlugin registered" --repo orhom/DimensiX || \
           gh release upload v1.1.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -27,7 +27,7 @@ export function showExportToast(message: string, isError = false) {
       'text-align:center',
     ].join(';');
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 4500);
+    setTimeout(() => toast.remove(), 4000);
   } catch {
     // ignore toast error
   }
@@ -59,6 +59,21 @@ function capturePreviewDataUrl(): string {
   return '';
 }
 
+function fallbackBrowserDownload(dataUrl: string, fileName: string): boolean {
+  try {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    showExportToast('تم تصدير الصورة', false);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function exportCurrentRenderToGallery(explicitDataUrl?: string): Promise<boolean> {
   const dataUrl = explicitDataUrl && explicitDataUrl.startsWith('data:image')
     ? explicitDataUrl
@@ -78,7 +93,6 @@ export async function exportCurrentRenderToGallery(explicitDataUrl?: string): Pr
   const fileName = `DimensiX-${Date.now()}.png`;
 
   if (Capacitor.isNativePlatform()) {
-    let lastErr = '';
     try {
       await Filesystem.requestPermissions().catch(() => null);
       const locations: Array<{ path: string; directory: Directory }> = [
@@ -99,29 +113,27 @@ export async function exportCurrentRenderToGallery(explicitDataUrl?: string): Pr
           });
           showExportToast('تم تصدير الصورة', false);
           return true;
-        } catch (e: any) {
-          lastErr = `${loc.directory}: ${e?.message || String(e)}`;
+        } catch {
+          // try next location
         }
       }
-      showExportToast(`فشل الحفظ: ${lastErr || 'غير معروف'}`, true);
+      if (fallbackBrowserDownload(dataUrl, fileName)) {
+        return true;
+      }
+      showExportToast('فشل حفظ الصورة على الجهاز', true);
       return false;
-    } catch (e: any) {
-      showExportToast(`خطأ: ${e?.message || String(e)}`, true);
+    } catch {
+      if (fallbackBrowserDownload(dataUrl, fileName)) {
+        return true;
+      }
+      showExportToast('خطأ أثناء حفظ الصورة', true);
       return false;
     }
   }
 
-  try {
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showExportToast('تم تصدير الصورة', false);
+  if (fallbackBrowserDownload(dataUrl, fileName)) {
     return true;
-  } catch {
-    showExportToast('تعذر تنزيل الصورة', true);
-    return false;
   }
+  showExportToast('تعذر تنزيل الصورة', true);
+  return false;
 }

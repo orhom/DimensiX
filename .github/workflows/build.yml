@@ -41,24 +41,32 @@ jobs:
 
       - name: Set package com.dimensi.app and version 1.1.0
         run: |
-          GRADLE_FILE="android/app/build.gradle"
-          if [ -f "$GRADLE_FILE" ]; then
-            RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-            VCODE=$((200 + RUN_NUM))
-            sed -i 's/applicationId "[^"]*"/applicationId "com.dimensi.app"/g' "$GRADLE_FILE"
-            sed -i 's/namespace "[^"]*"/namespace "com.dimensi.app"/g' "$GRADLE_FILE"
-            sed -i "s/versionCode [0-9]\+/versionCode ${VCODE}/g" "$GRADLE_FILE"
-            sed -i 's/versionName "[^"]*"/versionName "1.1.0"/g' "$GRADLE_FILE"
-          fi
-          MAIN_JAVA=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
-          if [ -n "$MAIN_JAVA" ]; then
-            TARGET_DIR="android/app/src/main/java/com/dimensi/app"
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          VCODE=$((200 + RUN_NUM))
+          for gf in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$gf" ]; then
+              sed -i 's/applicationId "[^"]*"/applicationId "com.dimensi.app"/g' "$gf"
+              sed -i 's/namespace "[^"]*"/namespace "com.dimensi.app"/g' "$gf"
+              sed -i "s/versionCode [0-9]\+/versionCode ${VCODE}/g" "$gf"
+              sed -i 's/versionName "[^"]*"/versionName "1.1.0"/g' "$gf"
+            fi
+          done
+          MAIN_FILE=$(find android/app/src/main -name "MainActivity.kt" -o -name "MainActivity.java" 2>/dev/null | head -n 1)
+          if [ -n "$MAIN_FILE" ]; then
+            EXT="${MAIN_FILE##*.}"
+            TARGET_DIR="android/app/src/main/${EXT}/com/dimensi/app"
             mkdir -p "$TARGET_DIR"
-            sed -i 's/^package .*/package com.dimensi.app;/' "$MAIN_JAVA"
-            cp "$MAIN_JAVA" "$TARGET_DIR/MainActivity.java"
+            if [ "$EXT" = "kt" ]; then
+              sed -i 's/^package .*/package com.dimensi.app/' "$MAIN_FILE"
+            else
+              sed -i 's/^package .*/package com.dimensi.app;/' "$MAIN_FILE"
+            fi
+            cp "$MAIN_FILE" "$TARGET_DIR/MainActivity.${EXT}"
           fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
+          if [ -f "$MANIFEST" ]; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
+          fi
 
       - name: Build debug APK
         run: |

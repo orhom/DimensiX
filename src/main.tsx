@@ -1,11 +1,11 @@
-import { saveImageSourceToGallery } from "./utils/gallerySave";
+import { saveRenderedImage } from "./utils/gallerySave";
 
 const origClick = HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click = function () {
   const href = this.href || "";
   if (href.startsWith("data:image") || href.startsWith("blob:")) {
-    saveImageSourceToGallery(href, "DimensiX").then((ok) => {
-      if (!ok) origClick.call(this);
+    saveRenderedImage(href, "DimensiX").then((saved) => {
+      if (!saved) origClick.call(this);
     });
     return;
   }

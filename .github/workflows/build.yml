@@ -1,4 +1,4 @@
-name: Build DimensiX APK
+name: Build DimensiX v1.1.0
 
 on:
   push:
@@ -39,29 +39,39 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Update package name, bump versionCode, add permissions and build APK
+      - name: Set package com.dimensi.app and version 1.1.0
         run: |
           GRADLE_FILE="android/app/build.gradle"
           if [ -f "$GRADLE_FILE" ]; then
             RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-            NEW_CODE=$((100 + RUN_NUM))
-            sed -i "s/applicationId \"com.dimensi.app\"/applicationId \"com.dimensi.app\"/g" "$GRADLE_FILE"
-            sed -i "s/namespace \"com.dimensi.app\"/namespace \"com.dimensi.app\"/g" "$GRADLE_FILE"
-            sed -i "s/versionCode [0-9]\+/versionCode ${NEW_CODE}/g" "$GRADLE_FILE"
-            sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${RUN_NUM}\"/g" "$GRADLE_FILE"
+            VCODE=$((200 + RUN_NUM))
+            sed -i 's/applicationId "[^"]*"/applicationId "com.dimensi.app"/g' "$GRADLE_FILE"
+            sed -i 's/namespace "[^"]*"/namespace "com.dimensi.app"/g' "$GRADLE_FILE"
+            sed -i "s/versionCode [0-9]\+/versionCode ${VCODE}/g" "$GRADLE_FILE"
+            sed -i 's/versionName "[^"]*"/versionName "1.1.0"/g' "$GRADLE_FILE"
+          fi
+          MAIN_JAVA=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          if [ -n "$MAIN_JAVA" ]; then
+            TARGET_DIR="android/app/src/main/java/com/dimensi/app"
+            mkdir -p "$TARGET_DIR"
+            sed -i 's/^package .*/package com.dimensi.app;/' "$MAIN_JAVA"
+            cp "$MAIN_JAVA" "$TARGET_DIR/MainActivity.java"
           fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
+
+      - name: Build debug APK
+        run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK to Release v1.0.0
+      - name: Create Release v1.1.0 and upload APK
         run: |
           rm -rf release_out
           mkdir -p release_out
           cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          ls -lh release_out/DimensiX-android.apk
-          gh release upload v1.0.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
+          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0 with package com.dimensi.app" --repo orhom/DimensiX || \
+          gh release upload v1.1.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -35,50 +35,23 @@ jobs:
       - name: Add and sync Capacitor Android
         run: |
           rm -rf android capacitor.config.json capacitor.config.ts
-          cat << 'CAPEOF' > capacitor.config.json
-          {
-            "appId": "com.orhom.dimensix",
-            "appName": "DimensiX",
-            "webDir": "dist",
-            "server": {
-              "androidScheme": "https"
-            }
-          }
-          CAPEOF
+          printf '{\n  "appId": "com.orhom.dimensix",\n  "appName": "DimensiX",\n  "webDir": "dist",\n  "server": {\n    "androidScheme": "https"\n  }\n}\n' > capacitor.config.json
           npx cap add android
           npx cap sync android
 
-      - name: Add storage permissions and build APK
+      - name: Configure storage permissions and build APK
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            python3 - << 'PYEOF'
-p = "android/app/src/main/AndroidManifest.xml"
-s = open(p, "r", encoding="utf-8").read()
-perms = [
-    '<uses-permission android:name="android.permission.INTERNET" />',
-    '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
-    '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
-    '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />'
-]
-for perm in perms:
-    if perm not in s:
-        s = s.replace("<application", perm + "\n    <application", 1)
-if "android:requestLegacyExternalStorage" not in s:
-    s = s.replace("<application", '<application android:requestLegacyExternalStorage="true"', 1)
-open(p, "w", encoding="utf-8").write(s)
-PYEOF
-          fi
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <application android:requestLegacyExternalStorage="true"|' "$MANIFEST"
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload updated APK to v1.0.0
+      - name: Upload APK to Release v1.0.0
         run: |
           rm -rf release_out
           mkdir -p release_out
           cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          ls -lh release_out/DimensiX-android.apk
           gh release upload v1.0.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

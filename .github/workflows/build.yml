@@ -51,20 +51,26 @@ jobs:
               sed -i 's/versionName "[^"]*"/versionName "1.1.0"/g' "$gf"
             fi
           done
-          MAIN_FILE=$(find android/app/src/main -name "MainActivity.kt" -o -name "MainActivity.java" 2>/dev/null | head -n 1)
+          MAIN_FILE=$(find android/app/src/main -path "*/com/dimensi/app/MainActivity.*" 2>/dev/null | head -n 1)
+          if [ -z "$MAIN_FILE" ]; then
+            MAIN_FILE=$(find android/app/src/main -name "MainActivity.kt" -o -name "MainActivity.java" 2>/dev/null | head -n 1)
+          fi
           if [ -n "$MAIN_FILE" ]; then
             EXT="${MAIN_FILE##*.}"
             TARGET_DIR="android/app/src/main/${EXT}/com/dimensi/app"
+            DEST_FILE="${TARGET_DIR}/MainActivity.${EXT}"
             mkdir -p "$TARGET_DIR"
             if [ "$EXT" = "kt" ]; then
               sed -i 's/^package .*/package com.dimensi.app/' "$MAIN_FILE"
             else
               sed -i 's/^package .*/package com.dimensi.app;/' "$MAIN_FILE"
             fi
-            cp "$MAIN_FILE" "$TARGET_DIR/MainActivity.${EXT}"
+            if [ "$MAIN_FILE" != "$DEST_FILE" ]; then
+              cp "$MAIN_FILE" "$DEST_FILE"
+            fi
           fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
+          if [ -f "$MANIFEST" ] && ! grep -q "READ_MEDIA_IMAGES" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           fi
 

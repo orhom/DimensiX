@@ -1,3 +1,4 @@
+import { saveRenderedImageToGallery } from "../../utils/gallerySave";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,

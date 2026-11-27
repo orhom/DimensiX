@@ -1,4 +1,4 @@
-name: Build DimensiX APK
+name: Build DimensiX APK Only
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies and build web app
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps --no-save
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 --legacy-peer-deps --no-save
           npm run build
 
       - name: Add and sync Capacitor Android
@@ -48,36 +48,37 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Add storage permissions and build APK
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET" \/>\n    <application/' "$MANIFEST"
+          if [ -f "$MANIFEST" ]; then
+            python3 - << 'PYEOF'
+p = "android/app/src/main/AndroidManifest.xml"
+s = open(p, "r", encoding="utf-8").read()
+perms = [
+    '<uses-permission android:name="android.permission.INTERNET" />',
+    '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+    '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
+    '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />'
+]
+for perm in perms:
+    if perm not in s:
+        s = s.replace("<application", perm + "\n    <application", 1)
+if "android:requestLegacyExternalStorage" not in s:
+    s = s.replace("<application", '<application android:requestLegacyExternalStorage="true"', 1)
+open(p, "w", encoding="utf-8").write(s)
+PYEOF
           fi
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Package APK and GPL-3.0 Source ZIP
+      - name: Upload updated APK to v1.0.0
         run: |
           rm -rf release_out
           mkdir -p release_out
           cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          zip -rq release_out/DimensiX-source.zip . \
-            -x "node_modules/*" \
-            -x "android/*" \
-            -x ".git/*" \
-            -x "release_out/*"
-          ls -lh release_out/
-
-      - name: Publish to Release v1.0.0
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.0
-          name: DimensiX v1.0.0
-          draft: false
-          files: |
-            release_out/DimensiX-android.apk
-            release_out/DimensiX-source.zip
+          ls -lh release_out/DimensiX-android.apk
+          gh release upload v1.0.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

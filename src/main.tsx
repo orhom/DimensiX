@@ -1,16 +1,24 @@
-import { saveRenderedImageToGallery } from "./utils/gallerySave";
+import { saveImageSourceToGallery } from "./utils/gallerySave";
+
 const origClick = HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click = function () {
-  if (this.href && this.href.startsWith("data:image")) {
-    saveRenderedImageToGallery(this.href, "DimensiX").then((ok) => {
+  const href = this.href || "";
+  if (href.startsWith("data:image") || href.startsWith("blob:")) {
+    saveImageSourceToGallery(href, "DimensiX").then((ok) => {
       if (!ok) origClick.call(this);
     });
     return;
   }
   return origClick.call(this);
 };
-import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
-import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./index.css";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);

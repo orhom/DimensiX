@@ -9,6 +9,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -76,8 +78,11 @@ jobs:
 
       - name: Publish Release v1.1.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          APK_SRC=$(find android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          test -n "$APK_SRC" && test -f "$APK_SRC"
           mkdir -p release_out
-          cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0" --repo orhom/DimensiX || gh release upload v1.1.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
+          cp "$APK_SRC" release_out/DimensiX-android.apk
+          gh release delete v1.1.0 --yes --cleanup-tag --repo orhom/DimensiX || true
+          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0 with package com.dimensi.app" --repo orhom/DimensiX

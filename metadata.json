@@ -1,0 +1,6 @@
+{
+  "name": "DimensiX",
+  "description": "Mobile-first 3D scene editor core foundation with modular scene graph, extensible render engine architecture, and local project management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

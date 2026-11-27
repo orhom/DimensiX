@@ -1,4 +1,4 @@
-name: Build DimensiX APK Only
+name: Build DimensiX APK
 
 on:
   push:
@@ -32,15 +32,24 @@ jobs:
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 --legacy-peer-deps --no-save
           npm run build
 
-      - name: Add and sync Capacitor Android
+      - name: Add and sync Capacitor Android with com.dimensi.app
         run: |
           rm -rf android capacitor.config.json capacitor.config.ts
-          printf '{\n  "appId": "com.orhom.dimensix",\n  "appName": "DimensiX",\n  "webDir": "dist"\n}\n' > capacitor.config.json
+          printf '{\n  "appId": "com.dimensi.app",\n  "appName": "DimensiX",\n  "webDir": "dist"\n}\n' > capacitor.config.json
           npx cap add android
           npx cap sync android
 
-      - name: Configure permissions and build APK
+      - name: Update package name, bump versionCode, add permissions and build APK
         run: |
+          GRADLE_FILE="android/app/build.gradle"
+          if [ -f "$GRADLE_FILE" ]; then
+            RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+            NEW_CODE=$((100 + RUN_NUM))
+            sed -i "s/applicationId \"com.dimensi.app\"/applicationId \"com.dimensi.app\"/g" "$GRADLE_FILE"
+            sed -i "s/namespace \"com.dimensi.app\"/namespace \"com.dimensi.app\"/g" "$GRADLE_FILE"
+            sed -i "s/versionCode [0-9]\+/versionCode ${NEW_CODE}/g" "$GRADLE_FILE"
+            sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${RUN_NUM}\"/g" "$GRADLE_FILE"
+          fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           cd android
@@ -52,6 +61,7 @@ jobs:
           rm -rf release_out
           mkdir -p release_out
           cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
+          ls -lh release_out/DimensiX-android.apk
           gh release upload v1.0.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

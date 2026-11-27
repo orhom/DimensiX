@@ -6,12 +6,11 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -27,43 +26,55 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install dependencies and build web app
+      - name: Build web dist
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 --legacy-peer-deps --no-save
           npm run build
 
-      - name: Add and sync Capacitor Android
+      - name: Setup Capacitor Android
         run: |
           rm -rf android capacitor.config.json capacitor.config.ts
-          printf '{"appId":"com.dimensi.app","appName":"DimensiX","webDir":"dist"}\n' > capacitor.config.json
+          cat << 'CAP_EOF' > capacitor.config.json
+          {
+            "appId": "com.dimensi.app",
+            "appName": "DimensiX",
+            "webDir": "dist"
+          }
+          CAP_EOF
           npx cap add android
           npx cap sync android
 
-      - name: Set package com.dimensi.app and version 1.1.0
+      - name: Configure package and version
         run: |
-          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          VCODE=$((200 + RUN_NUM))
-          for gf in android/app/build.gradle android/app/build.gradle.kts; do
-            if [ -f "$gf" ]; then
-              sed -i 's/applicationId "[^"]*"/applicationId "com.dimensi.app"/g' "$gf"
-              sed -i 's/namespace "[^"]*"/namespace "com.dimensi.app"/g' "$gf"
-              sed -i "s/versionCode [0-9]\+/versionCode ${VCODE}/g" "$gf"
-              sed -i 's/versionName "[^"]*"/versionName "1.1.0"/g' "$gf"
-            fi
-          done
-          MAIN_FILE=$(find android/app/src/main -path "*/com/dimensi/app/MainActivity.*" 2>/dev/null | head -n 1)
-          if [ -z "$MAIN_FILE" ]; then
-            MAIN_FILE=$(find android/app/src/main -name "MainActivity.kt" -o -name "MainActivity.java" 2>/dev/null | head -n 1)
-          fi
-          if [ -n "$MAIN_FILE" ]; then
-            EXT="${MAIN_FILE##*.}"
-            TARGET_DIR="android/app/src/main/${EXT}/com/dimensi/app"
-            DEST_FILE="${TARGET_DIR}/MainActivity.${EXT}"
-            mkdir -p "$TARGET_DIR"
-            if [ "$EXT" = "kt" ]; then
-              cat << 'KT_EOF' > "$DEST_FILE"
-package com.dimensi.app
+          python3 -c '
+import glob, os, re
+
+run_num = os.environ.get("GITHUB_RUN_NUMBER", "1")
+try:
+    vcode = 200 + int(run_num)
+except ValueError:
+    vcode = 201
+
+for path in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+    if os.path.exists(path):
+        txt = open(path, "r", encoding="utf-8").read()
+        txt = re.sub(r"applicationId\s+[\"'\''][^\"'\'']*[\"'\'']", "applicationId \"com.dimensi.app\"", txt)
+        txt = re.sub(r"namespace\s+[\"'\''][^\"'\'']*[\"'\'']", "namespace \"com.dimensi.app\"", txt)
+        txt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", txt)
+        txt = re.sub(r"versionName\s+[\"'\''][^\"'\'']*[\"'\'']", "versionName \"1.1.0\"", txt)
+        open(path, "w", encoding="utf-8").write(txt)
+
+mains = glob.glob("android/app/src/main/**/MainActivity.*", recursive=True)
+if mains:
+    src = mains[0]
+    ext = os.path.splitext(src)[1]
+    lang_dir = "kotlin" if ext == ".kt" else "java"
+    dst_dir = f"android/app/src/main/{lang_dir}/com/dimensi/app"
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, f"MainActivity{ext}")
+    if ext == ".kt":
+        code = """package com.dimensi.app
 
 import android.os.Bundle
 import com.getcapacitor.BridgeActivity
@@ -75,10 +86,9 @@ class MainActivity : BridgeActivity() {
     super.onCreate(savedInstanceState)
   }
 }
-KT_EOF
-            else
-              cat << 'JAVA_EOF' > "$DEST_FILE"
-package com.dimensi.app;
+"""
+    else:
+        code = """package com.dimensi.app;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
@@ -91,26 +101,31 @@ public class MainActivity extends BridgeActivity {
     super.onCreate(savedInstanceState);
   }
 }
-JAVA_EOF
-            fi
-          fi
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ] && ! grep -q "READ_MEDIA_IMAGES" "$MANIFEST"; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
-          fi
+"""
+    open(dst, "w", encoding="utf-8").write(code)
 
-      - name: Build debug APK
+manifest = "android/app/src/main/AndroidManifest.xml"
+if os.path.exists(manifest):
+    mtxt = open(manifest, "r", encoding="utf-8").read()
+    perms = """    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <application"""
+    if "READ_MEDIA_IMAGES" not in mtxt and "<application" in mtxt:
+        mtxt = mtxt.replace("<application", perms, 1)
+        open(manifest, "w", encoding="utf-8").write(mtxt)
+'
+
+      - name: Assemble debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Create Release v1.1.0 and upload APK
-        run: |
-          rm -rf release_out
-          mkdir -p release_out
-          cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0" --repo orhom/DimensiX || \
-          gh release upload v1.1.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
+      - name: Publish Release v1.1.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p release_out
+          cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
+          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0" --repo orhom/DimensiX || gh release upload v1.1.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX

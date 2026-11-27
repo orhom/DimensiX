@@ -35,14 +35,14 @@ jobs:
       - name: Add and sync Capacitor Android
         run: |
           rm -rf android capacitor.config.json capacitor.config.ts
-          printf '{\n  "appId": "com.orhom.dimensix",\n  "appName": "DimensiX",\n  "webDir": "dist",\n  "server": {\n    "androidScheme": "https"\n  }\n}\n' > capacitor.config.json
+          printf '{\n  "appId": "com.orhom.dimensix",\n  "appName": "DimensiX",\n  "webDir": "dist"\n}\n' > capacitor.config.json
           npx cap add android
           npx cap sync android
 
-      - name: Configure storage permissions and build APK
+      - name: Configure permissions and build APK
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <application android:requestLegacyExternalStorage="true"|' "$MANIFEST"
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon

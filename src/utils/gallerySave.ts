@@ -1,121 +1,123 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 
-function showToast(msg: string, isError = false) {
+export function showExportToast(message: string, isError = false) {
   try {
-    const existing = document.getElementById('dimensix-export-toast');
-    if (existing) existing.remove();
-    const el = document.createElement('div');
-    el.id = 'dimensix-export-toast';
-    el.textContent = msg;
-    el.style.cssText = [
+    const old = document.getElementById('dimensix-toast');
+    if (old) old.remove();
+    const toast = document.createElement('div');
+    toast.id = 'dimensix-toast';
+    toast.textContent = message;
+    toast.style.cssText = [
       'position:fixed',
-      'bottom:24px',
+      'bottom:22px',
       'left:50%',
       'transform:translateX(-50%)',
-      `background:${isError ? '#7f1d1d' : '#111827'}`,
+      `background:${isError ? '#991b1b' : '#0f172a'}`,
       'color:#ffffff',
       'padding:10px 18px',
       'border-radius:10px',
       'font-size:14px',
-      'font-weight:600',
-      'z-index:999999',
-      'box-shadow:0 8px 24px rgba(0,0,0,0.45)',
-      'border:1px solid rgba(255,255,255,0.18)',
-      'max-width:90vw',
-      'text-align:center',
+      'font-weight:700',
+      'z-index:2147483647',
+      'box-shadow:0 8px 24px rgba(0,0,0,0.5)',
+      'border:1px solid rgba(255,255,255,0.2)',
+      'pointer-events:none',
+      'white-space:nowrap',
     ].join(';');
-    document.body.appendChild(el);
-    setTimeout(() => {
-      el.remove();
-    }, 3200);
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
   } catch {
-    // ignore UI toast error
+    // ignore toast error
   }
 }
 
-async function toBase64(input: string): Promise<string> {
-  if (!input) return '';
-  if (input.startsWith('data:')) {
-    const idx = input.indexOf(',');
-    return idx !== -1 ? input.slice(idx + 1) : '';
-  }
-  const res = await fetch(input);
-  const blob = await res.blob();
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const out = typeof reader.result === 'string' ? reader.result : '';
-      const idx = out.indexOf(',');
-      resolve(idx !== -1 ? out.slice(idx + 1) : out);
-    };
-    reader.onerror = () => reject(reader.error || new Error('Read failed'));
-    reader.readAsDataURL(blob);
-  });
+function extractBase64(dataUrl: string): string {
+  const idx = dataUrl.indexOf(',');
+  return idx !== -1 ? dataUrl.slice(idx + 1) : '';
 }
 
-export async function saveRenderedImage(
-  source: string,
-  prefix = 'DimensiX'
-): Promise<boolean> {
-  if (!source) {
-    showToast('تعذر العثور على الصورة للتصدير', true);
+function capturePreviewDataUrl(): string {
+  const imgs = Array.from(document.querySelectorAll('img'));
+  for (let i = imgs.length - 1; i >= 0; i--) {
+    const src = imgs[i].currentSrc || imgs[i].src || '';
+    if (src.startsWith('data:image')) return src;
+  }
+  const canvases = Array.from(document.querySelectorAll('canvas'));
+  for (let i = canvases.length - 1; i >= 0; i--) {
+    try {
+      const c = canvases[i];
+      if (c.width > 0 && c.height > 0) {
+        const url = c.toDataURL('image/png');
+        if (url && url.startsWith('data:image/png;base64,')) return url;
+      }
+    } catch {
+      // try next canvas
+    }
+  }
+  return '';
+}
+
+export async function exportCurrentRenderToGallery(explicitDataUrl?: string): Promise<boolean> {
+  const dataUrl = explicitDataUrl && explicitDataUrl.startsWith('data:image')
+    ? explicitDataUrl
+    : capturePreviewDataUrl();
+
+  if (!dataUrl) {
+    showExportToast('تعذر التقاط الصورة للتصدير', true);
     return false;
   }
 
-  const fileName = `${prefix}-${Date.now()}.png`;
+  const base64 = extractBase64(dataUrl);
+  if (!base64) {
+    showExportToast('بيانات الصورة غير صالحة', true);
+    return false;
+  }
+
+  const fileName = `DimensiX-${Date.now()}.png`;
 
   if (Capacitor.isNativePlatform()) {
     try {
-      const base64 = await toBase64(source);
-      if (!base64) {
-        showToast('تعذر قراءة بيانات الصورة', true);
-        return false;
-      }
-
       await Filesystem.requestPermissions().catch(() => null);
-
-      const targets: Array<{ path: string; directory: Directory }> = [
+      const locations: Array<{ path: string; directory: Directory }> = [
         { path: `Pictures/DimensiX/${fileName}`, directory: Directory.ExternalStorage },
         { path: `Download/DimensiX/${fileName}`, directory: Directory.ExternalStorage },
-        { path: `DimensiX/${fileName}`, directory: Directory.Documents },
+        { path: fileName, directory: Directory.Documents },
         { path: fileName, directory: Directory.Data },
       ];
-
-      for (const t of targets) {
+      for (const loc of locations) {
         try {
           await Filesystem.writeFile({
-            path: t.path,
+            path: loc.path,
             data: base64,
-            directory: t.directory,
+            directory: loc.directory,
             recursive: true,
           });
-          showToast('تم تصدير الصورة', false);
+          showExportToast('تم تصدير الصورة', false);
           return true;
         } catch {
-          // try next target directory
+          // try next location
         }
       }
-
-      showToast('فشل حفظ الصورة على الجهاز', true);
+      showExportToast('فشل حفظ الصورة على الجهاز', true);
       return false;
     } catch {
-      showToast('حدث خطأ أثناء تصدير الصورة', true);
+      showExportToast('خطأ أثناء حفظ الصورة', true);
       return false;
     }
   }
 
   try {
     const a = document.createElement('a');
-    a.href = source;
+    a.href = dataUrl;
     a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    showToast('تم تصدير الصورة', false);
+    showExportToast('تم تصدير الصورة', false);
     return true;
   } catch {
-    showToast('تعذر تنزيل الصورة', true);
+    showExportToast('تعذر تنزيل الصورة', true);
     return false;
   }
 }

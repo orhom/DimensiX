@@ -1,16 +1,21 @@
-import { saveRenderedImage } from "./utils/gallerySave";
+import { exportCurrentRenderToGallery } from "./utils/gallerySave";
 
-const origClick = HTMLAnchorElement.prototype.click;
-HTMLAnchorElement.prototype.click = function () {
-  const href = this.href || "";
-  if (href.startsWith("data:image") || href.startsWith("blob:")) {
-    saveRenderedImage(href, "DimensiX").then((saved) => {
-      if (!saved) origClick.call(this);
-    });
-    return;
-  }
-  return origClick.call(this);
-};
+document.addEventListener(
+  "click",
+  (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    const btn = target.closest("button, [role='button'], a");
+    if (!btn) return;
+    const text = (btn.textContent || "").trim();
+    if (text.includes("حفظ الصورة") || text.includes("PNG")) {
+      setTimeout(() => {
+        exportCurrentRenderToGallery();
+      }, 150);
+    }
+  },
+  true
+);
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

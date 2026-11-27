@@ -9,8 +9,6 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -35,86 +33,40 @@ jobs:
       - name: Setup Capacitor Android
         run: |
           rm -rf android capacitor.config.json capacitor.config.ts
-          cat << 'CAP_EOF' > capacitor.config.json
-          {
-            "appId": "com.dimensi.app",
-            "appName": "DimensiX",
-            "webDir": "dist"
-          }
-          CAP_EOF
+          printf '{"appId":"com.dimensi.app","appName":"DimensiX","webDir":"dist"}\n' > capacitor.config.json
           npx cap add android
           npx cap sync android
 
       - name: Configure package and version
         run: |
-          python3 -c '
-import glob, os, re
-
-run_num = os.environ.get("GITHUB_RUN_NUMBER", "1")
-try:
-    vcode = 200 + int(run_num)
-except ValueError:
-    vcode = 201
-
-for path in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
-    if os.path.exists(path):
-        txt = open(path, "r", encoding="utf-8").read()
-        txt = re.sub(r"applicationId\s+[\"'\''][^\"'\'']*[\"'\'']", "applicationId \"com.dimensi.app\"", txt)
-        txt = re.sub(r"namespace\s+[\"'\''][^\"'\'']*[\"'\'']", "namespace \"com.dimensi.app\"", txt)
-        txt = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", txt)
-        txt = re.sub(r"versionName\s+[\"'\''][^\"'\'']*[\"'\'']", "versionName \"1.1.0\"", txt)
-        open(path, "w", encoding="utf-8").write(txt)
-
-mains = glob.glob("android/app/src/main/**/MainActivity.*", recursive=True)
-if mains:
-    src = mains[0]
-    ext = os.path.splitext(src)[1]
-    lang_dir = "kotlin" if ext == ".kt" else "java"
-    dst_dir = f"android/app/src/main/{lang_dir}/com/dimensi/app"
-    os.makedirs(dst_dir, exist_ok=True)
-    dst = os.path.join(dst_dir, f"MainActivity{ext}")
-    if ext == ".kt":
-        code = """package com.dimensi.app
-
-import android.os.Bundle
-import com.getcapacitor.BridgeActivity
-import com.capacitorjs.plugins.filesystem.FilesystemPlugin
-
-class MainActivity : BridgeActivity() {
-  override fun onCreate(savedInstanceState: Bundle?) {
-    registerPlugin(FilesystemPlugin::class.java)
-    super.onCreate(savedInstanceState)
-  }
-}
-"""
-    else:
-        code = """package com.dimensi.app;
-
-import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
-import com.capacitorjs.plugins.filesystem.FilesystemPlugin;
-
-public class MainActivity extends BridgeActivity {
-  @Override
-  public void onCreate(Bundle savedInstanceState) {
-    registerPlugin(FilesystemPlugin.class);
-    super.onCreate(savedInstanceState);
-  }
-}
-"""
-    open(dst, "w", encoding="utf-8").write(code)
-
-manifest = "android/app/src/main/AndroidManifest.xml"
-if os.path.exists(manifest):
-    mtxt = open(manifest, "r", encoding="utf-8").read()
-    perms = """    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <application"""
-    if "READ_MEDIA_IMAGES" not in mtxt and "<application" in mtxt:
-        mtxt = mtxt.replace("<application", perms, 1)
-        open(manifest, "w", encoding="utf-8").write(mtxt)
-'
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          VCODE=$((200 + RUN_NUM))
+          for gf in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$gf" ]; then
+              sed -i 's/applicationId "[^"]*"/applicationId "com.dimensi.app"/g' "$gf"
+              sed -i 's/namespace "[^"]*"/namespace "com.dimensi.app"/g' "$gf"
+              sed -i "s/versionCode [0-9]\+/versionCode ${VCODE}/g" "$gf"
+              sed -i 's/versionName "[^"]*"/versionName "1.1.0"/g' "$gf"
+            fi
+          done
+          MAIN_FILE=$(find android/app/src/main -name "MainActivity.kt" -o -name "MainActivity.java" 2>/dev/null | head -n 1)
+          if [ -n "$MAIN_FILE" ]; then
+            EXT="${MAIN_FILE##*.}"
+            LANG_DIR="java"
+            [ "$EXT" = "kt" ] && LANG_DIR="kotlin"
+            TARGET_DIR="android/app/src/main/${LANG_DIR}/com/dimensi/app"
+            DEST_FILE="${TARGET_DIR}/MainActivity.${EXT}"
+            mkdir -p "$TARGET_DIR"
+            if [ "$EXT" = "kt" ]; then
+              printf 'package com.dimensi.app\n\nimport android.os.Bundle\nimport com.getcapacitor.BridgeActivity\nimport com.capacitorjs.plugins.filesystem.FilesystemPlugin\n\nclass MainActivity : BridgeActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) {\n    registerPlugin(FilesystemPlugin::class.java)\n    super.onCreate(savedInstanceState)\n  }\n}\n' > "$DEST_FILE"
+            else
+              printf 'package com.dimensi.app;\n\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\nimport com.capacitorjs.plugins.filesystem.FilesystemPlugin;\n\npublic class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(FilesystemPlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}\n' > "$DEST_FILE"
+            fi
+          fi
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "READ_MEDIA_IMAGES" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
+          fi
 
       - name: Assemble debug APK
         run: |

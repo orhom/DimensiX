@@ -2,7 +2,8 @@ name: Build DimensiX v1.1.0
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -18,13 +19,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Install dependencies and build web app
         run: |
@@ -32,14 +33,14 @@ jobs:
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 --legacy-peer-deps --no-save
           npm run build
 
-      - name: Add and sync Capacitor Android with com.dimensi.app
+      - name: Add and sync Capacitor Android
         run: |
           rm -rf android capacitor.config.json capacitor.config.ts
-          printf '{\n  "appId": "com.dimensi.app",\n  "appName": "DimensiX",\n  "webDir": "dist"\n}\n' > capacitor.config.json
+          printf '{"appId":"com.dimensi.app","appName":"DimensiX","webDir":"dist"}\n' > capacitor.config.json
           npx cap add android
           npx cap sync android
 
-      - name: Set package com.dimensi.app, register FilesystemPlugin and version 1.1.0
+      - name: Set package com.dimensi.app and version 1.1.0
         run: |
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           VCODE=$((200 + RUN_NUM))
@@ -109,7 +110,7 @@ JAVA_EOF
           rm -rf release_out
           mkdir -p release_out
           cp android/app/build/outputs/apk/debug/app-debug.apk release_out/DimensiX-android.apk
-          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0 with FilesystemPlugin registered" --repo orhom/DimensiX || \
+          gh release create v1.1.0 release_out/DimensiX-android.apk --title "DimensiX v1.1.0" --notes "Release 1.1.0" --repo orhom/DimensiX || \
           gh release upload v1.1.0 release_out/DimensiX-android.apk --clobber --repo orhom/DimensiX
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

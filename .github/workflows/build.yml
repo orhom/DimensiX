@@ -35,7 +35,6 @@ jobs:
           rm -rf android capacitor.config.json capacitor.config.ts
           printf '{"appId":"com.dimensi.app","appName":"DimensiX","webDir":"dist"}\n' > capacitor.config.json
           npx cap add android
-          npx cap sync android
 
       - name: Configure package and version
         run: |
@@ -58,15 +57,16 @@ jobs:
             DEST_FILE="${TARGET_DIR}/MainActivity.${EXT}"
             mkdir -p "$TARGET_DIR"
             if [ "$EXT" = "kt" ]; then
-              printf 'package com.dimensi.app\n\nimport android.os.Bundle\nimport com.getcapacitor.BridgeActivity\nimport com.capacitorjs.plugins.filesystem.FilesystemPlugin\n\nclass MainActivity : BridgeActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) {\n    registerPlugin(FilesystemPlugin::class.java)\n    super.onCreate(savedInstanceState)\n  }\n}\n' > "$DEST_FILE"
+              printf 'package com.dimensi.app\n\nimport com.getcapacitor.BridgeActivity\n\nclass MainActivity : BridgeActivity()\n' > "$DEST_FILE"
             else
-              printf 'package com.dimensi.app;\n\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\nimport com.capacitorjs.plugins.filesystem.FilesystemPlugin;\n\npublic class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(FilesystemPlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}\n' > "$DEST_FILE"
+              printf 'package com.dimensi.app;\n\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {}\n' > "$DEST_FILE"
             fi
           fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ] && ! grep -q "READ_MEDIA_IMAGES" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           fi
+          npx cap sync android
 
       - name: Assemble debug APK
         run: |

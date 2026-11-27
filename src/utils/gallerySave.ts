@@ -15,18 +15,19 @@ export function showExportToast(message: string, isError = false) {
       'transform:translateX(-50%)',
       `background:${isError ? '#991b1b' : '#0f172a'}`,
       'color:#ffffff',
-      'padding:10px 18px',
+      'padding:10px 16px',
       'border-radius:10px',
-      'font-size:14px',
+      'font-size:13px',
       'font-weight:700',
       'z-index:2147483647',
       'box-shadow:0 8px 24px rgba(0,0,0,0.5)',
       'border:1px solid rgba(255,255,255,0.2)',
       'pointer-events:none',
-      'white-space:nowrap',
+      'max-width:92vw',
+      'text-align:center',
     ].join(';');
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+    setTimeout(() => toast.remove(), 4500);
   } catch {
     // ignore toast error
   }
@@ -77,13 +78,16 @@ export async function exportCurrentRenderToGallery(explicitDataUrl?: string): Pr
   const fileName = `DimensiX-${Date.now()}.png`;
 
   if (Capacitor.isNativePlatform()) {
+    let lastErr = '';
     try {
       await Filesystem.requestPermissions().catch(() => null);
       const locations: Array<{ path: string; directory: Directory }> = [
         { path: `Pictures/DimensiX/${fileName}`, directory: Directory.ExternalStorage },
         { path: `Download/DimensiX/${fileName}`, directory: Directory.ExternalStorage },
-        { path: fileName, directory: Directory.Documents },
+        { path: `DimensiX/${fileName}`, directory: Directory.External },
+        { path: `DimensiX/${fileName}`, directory: Directory.Documents },
         { path: fileName, directory: Directory.Data },
+        { path: fileName, directory: Directory.Cache },
       ];
       for (const loc of locations) {
         try {
@@ -95,14 +99,14 @@ export async function exportCurrentRenderToGallery(explicitDataUrl?: string): Pr
           });
           showExportToast('تم تصدير الصورة', false);
           return true;
-        } catch {
-          // try next location
+        } catch (e: any) {
+          lastErr = `${loc.directory}: ${e?.message || String(e)}`;
         }
       }
-      showExportToast('فشل حفظ الصورة على الجهاز', true);
+      showExportToast(`فشل الحفظ: ${lastErr || 'غير معروف'}`, true);
       return false;
-    } catch {
-      showExportToast('خطأ أثناء حفظ الصورة', true);
+    } catch (e: any) {
+      showExportToast(`خطأ: ${e?.message || String(e)}`, true);
       return false;
     }
   }
